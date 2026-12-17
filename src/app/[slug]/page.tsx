@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense, useEffect, useState } from "react";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -61,6 +62,20 @@ function formatarPreco(valor: number) {
   });
 }
 
+function MiniSiteLojaConteudo() {
+  export default function MiniSiteLoja() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+          <p className="text-sm font-medium text-slate-500">Carregando...</p>
+        </main>
+      }
+    >
+      <MiniSiteLojaConteudo />
+    </Suspense>
+  );
+}
 export default function MiniSiteLoja() {
   const params = useParams();
   const slug = typeof params.slug === "string" ? params.slug : "";

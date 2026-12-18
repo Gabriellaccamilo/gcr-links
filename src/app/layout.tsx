@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "GCR Links",
-description: "Gestão de mini sites e catálogos",
+description: "Gestão de vitrines e catálogos",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

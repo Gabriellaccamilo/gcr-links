@@ -119,7 +119,7 @@ export default function NovaSenhaPage() {
             Definir nova senha
           </h1>
           <p className="mt-2 text-sm text-gray-600">
-            Crie uma senha para acessar o seu painel Mini Sites.
+            Crie uma senha para acessar o seu painel de vitrine.
           </p>
         </div>
 

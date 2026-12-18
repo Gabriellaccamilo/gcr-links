@@ -10,6 +10,11 @@ type WhatsappExtra = {
   mensagem?: string;
 };
 
+type LinkExtra = {
+  rotulo: string;
+  url: string;
+};
+
 type Loja = {
   id: number;
   user_id: string | null;
@@ -19,12 +24,18 @@ type Loja = {
   whatsapp_rotulo: string | null;
   whatsapp_mensagem: string | null;
   whatsapps_extras: WhatsappExtra[] | null;
+  links_extras: LinkExtra[] | null;
   descricao: string | null;
   cor_primaria: string | null;
   instagram: string | null;
   endereco: string | null;
   horario_funcionamento: string | null;
   logo_url: string | null;
+  permite_produtos: boolean;
+  permite_links_extras: boolean;
+  permite_filtros: boolean;
+  permite_sacola: boolean;
+  permite_tamanhos: boolean;
 };
 
 type Produto = {
@@ -32,8 +43,14 @@ type Produto = {
   loja_id: number;
   nome: string;
   descricao: string | null;
+  categoria: string | null;
+  tamanhos: string | null;
+  whatsapp_mensagem: string | null;
   preco: number;
   imagem_url: string | null;
+  imagens_urls: string[] | null;
+  disponivel: boolean;
+  destaque?: boolean;
 };
 
 type Perfil = {
@@ -72,16 +89,19 @@ export default function Home() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [menuAberto, setMenuAberto] = useState(false);
+  const [lojaCopiadaId, setLojaCopiadaId] = useState<number | null>(null);
 
-  // Formulário de loja (criar / editar)
+  // Formulário de loja
   const [mostrarFormLoja, setMostrarFormLoja] = useState(false);
   const [editandoLojaId, setEditandoLojaId] = useState<number | null>(null);
+  const [editandoLojaPermiteLinks, setEditandoLojaPermiteLinks] = useState(false);
   const [nome, setNome] = useState("");
   const [slug, setSlug] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [whatsappRotulo, setWhatsappRotulo] = useState("");
   const [whatsappMensagem, setWhatsappMensagem] = useState("");
   const [whatsappsExtras, setWhatsappsExtras] = useState<WhatsappExtra[]>([]);
+  const [linksExtras, setLinksExtras] = useState<LinkExtra[]>([]);
   const [descricao, setDescricao] = useState("");
   const [corPrimaria, setCorPrimaria] = useState("#0f172a");
   const [instagram, setInstagram] = useState("");
@@ -95,16 +115,31 @@ export default function Home() {
   const [lojaSelecionada, setLojaSelecionada] = useState<Loja | null>(null);
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [carregandoProdutos, setCarregandoProdutos] = useState(false);
+  const [editandoProdId, setEditandoProdId] = useState<number | null>(null);
   const [prodNome, setProdNome] = useState("");
+  const [prodCategoria, setProdCategoria] = useState("");
+  const [prodTamanhos, setProdTamanhos] = useState("");
   const [prodDescricao, setProdDescricao] = useState("");
+  const [prodWhatsappMensagem, setProdWhatsappMensagem] = useState("");
   const [prodPreco, setProdPreco] = useState("");
   const [prodImagemUrl, setProdImagemUrl] = useState("");
+  const [prodImagensUrls, setProdImagensUrls] = useState<string[]>([]);
+  const [prodDisponivel, setProdDisponivel] = useState(true);
+  const [prodDestaque, setProdDestaque] = useState(false);
   const [enviandoFotoProd, setEnviandoFotoProd] = useState(false);
   const [salvandoProduto, setSalvandoProduto] = useState(false);
 
   useEffect(() => {
     verificarSessaoECarregar();
   }, []);
+
+  function copiarLinkLoja(loja: Loja) {
+    if (!loja.slug) return;
+    const url = `${window.location.origin}/${loja.slug}`;
+    navigator.clipboard.writeText(url);
+    setLojaCopiadaId(loja.id);
+    setTimeout(() => setLojaCopiadaId(null), 2000);
+  }
 
   async function verificarSessaoECarregar() {
     const { data: dadosSessao } = await supabase.auth.getSession();
@@ -154,12 +189,14 @@ export default function Home() {
 
   function limparFormularioLoja() {
     setEditandoLojaId(null);
+    setEditandoLojaPermiteLinks(false);
     setNome("");
     setSlug("");
     setWhatsapp("");
     setWhatsappRotulo("");
     setWhatsappMensagem("");
     setWhatsappsExtras([]);
+    setLinksExtras([]);
     setDescricao("");
     setCorPrimaria("#0f172a");
     setInstagram("");
@@ -170,6 +207,7 @@ export default function Home() {
 
   function abrirEdicaoLoja(loja: Loja) {
     setEditandoLojaId(loja.id);
+    setEditandoLojaPermiteLinks(Boolean(loja.permite_links_extras));
     setNome(loja.nome);
     setSlug(loja.slug || "");
     setWhatsapp(loja.whatsapp);
@@ -178,6 +216,7 @@ export default function Home() {
     setWhatsappsExtras(
       Array.isArray(loja.whatsapps_extras) ? loja.whatsapps_extras : []
     );
+    setLinksExtras(Array.isArray(loja.links_extras) ? loja.links_extras : []);
     setDescricao(loja.descricao || "");
     setCorPrimaria(loja.cor_primaria || "#0f172a");
     setInstagram(loja.instagram || "");
@@ -210,6 +249,24 @@ export default function Home() {
     setWhatsappsExtras((prev) => prev.filter((_, i) => i !== index));
   }
 
+  function adicionarLinkExtra() {
+    setLinksExtras((prev) => [...prev, { rotulo: "", url: "" }]);
+  }
+
+  function atualizarLinkExtra(
+    index: number,
+    campo: keyof LinkExtra,
+    valor: string
+  ) {
+    setLinksExtras((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, [campo]: valor } : item))
+    );
+  }
+
+  function removerLinkExtra(index: number) {
+    setLinksExtras((prev) => prev.filter((_, i) => i !== index));
+  }
+
   async function fazerUploadLogo(e: React.ChangeEvent<HTMLInputElement>) {
     const arquivo = e.target.files?.[0];
     if (!arquivo || !usuarioId) return;
@@ -236,28 +293,53 @@ export default function Home() {
   }
 
   async function fazerUploadFotoProduto(e: React.ChangeEvent<HTMLInputElement>) {
-    const arquivo = e.target.files?.[0];
-    if (!arquivo || !usuarioId) return;
+    const arquivos = Array.from(e.target.files || []);
+    if (arquivos.length === 0 || !usuarioId) return;
 
     setEnviandoFotoProd(true);
     setErro("");
 
-    const extensao = arquivo.name.split(".").pop() || "png";
-    const nomeArquivo = `${usuarioId}-prod-${Date.now()}.${extensao}`;
+    const novasUrls: string[] = [];
 
-    const { error: erroUpload } = await supabase.storage
-      .from("logos")
-      .upload(nomeArquivo, arquivo, { upsert: true });
+    for (const arquivo of arquivos) {
+      const extensao = arquivo.name.split(".").pop() || "png";
+      const nomeArquivo = `${usuarioId}-prod-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2, 7)}.${extensao}`;
 
-    if (erroUpload) {
-      setErro("Erro ao enviar foto do produto: " + erroUpload.message);
-      setEnviandoFotoProd(false);
-      return;
+      const { error: erroUpload } = await supabase.storage
+        .from("logos")
+        .upload(nomeArquivo, arquivo, { upsert: true });
+
+      if (erroUpload) {
+        setErro("Erro ao enviar foto: " + erroUpload.message);
+        continue;
+      }
+
+      const { data } = supabase.storage.from("logos").getPublicUrl(nomeArquivo);
+      novasUrls.push(data.publicUrl);
     }
 
-    const { data } = supabase.storage.from("logos").getPublicUrl(nomeArquivo);
-    setProdImagemUrl(data.publicUrl);
+    setProdImagensUrls((prev) => {
+      const atualizado = [...prev, ...novasUrls];
+      if (!prodImagemUrl && atualizado.length > 0) {
+        setProdImagemUrl(atualizado[0]);
+      }
+      return atualizado;
+    });
+
     setEnviandoFotoProd(false);
+    e.target.value = "";
+  }
+
+  function removerFotoProduto(urlRemover: string) {
+    setProdImagensUrls((prev) => {
+      const atualizado = prev.filter((u) => u !== urlRemover);
+      if (prodImagemUrl === urlRemover) {
+        setProdImagemUrl(atualizado[0] || "");
+      }
+      return atualizado;
+    });
   }
 
   async function salvarLoja(e: React.FormEvent) {
@@ -271,6 +353,9 @@ export default function Home() {
     const extrasLimpos = whatsappsExtras.filter(
       (w) => w.numero && w.numero.trim() !== ""
     );
+    const linksLimpos = linksExtras.filter(
+      (l) => l.url && l.url.trim() !== "" && l.rotulo && l.rotulo.trim() !== ""
+    );
 
     const payload = {
       nome: nome.trim(),
@@ -279,6 +364,7 @@ export default function Home() {
       whatsapp_rotulo: whatsappRotulo.trim() || null,
       whatsapp_mensagem: whatsappMensagem.trim() || null,
       whatsapps_extras: extrasLimpos,
+      links_extras: linksLimpos,
       descricao: descricao.trim() || null,
       cor_primaria: corPrimaria || "#0f172a",
       instagram: instagram.trim() || null,
@@ -340,12 +426,14 @@ export default function Home() {
     setLojaSelecionada(loja);
     setMostrarFormLoja(false);
     setCarregandoProdutos(true);
+    limparFormularioProduto();
     setErro("");
 
     const { data, error } = await supabase
       .from("produtos")
       .select("*")
       .eq("loja_id", loja.id)
+      .order("destaque", { ascending: false })
       .order("id", { ascending: false });
 
     if (error) {
@@ -355,6 +443,61 @@ export default function Home() {
     }
 
     setCarregandoProdutos(false);
+  }
+
+  function limparFormularioProduto() {
+    setEditandoProdId(null);
+    setProdNome("");
+    setProdCategoria("");
+    setProdTamanhos("");
+    setProdDescricao("");
+    setProdWhatsappMensagem("");
+    setProdPreco("");
+    setProdImagemUrl("");
+    setProdImagensUrls([]);
+    setProdDisponivel(true);
+    setProdDestaque(false);
+  }
+
+  function abrirEdicaoProduto(produto: Produto) {
+    setEditandoProdId(produto.id);
+    setProdNome(produto.nome);
+    setProdCategoria(produto.categoria || "");
+    setProdTamanhos(produto.tamanhos || "");
+    setProdDescricao(produto.descricao || "");
+    setProdWhatsappMensagem(produto.whatsapp_mensagem || "");
+    setProdPreco(String(produto.preco).replace(".", ","));
+    setProdImagemUrl(produto.imagem_url || "");
+    const listaExistente =
+      Array.isArray(produto.imagens_urls) && produto.imagens_urls.length > 0
+        ? produto.imagens_urls
+        : produto.imagem_url
+        ? [produto.imagem_url]
+        : [];
+    setProdImagensUrls(listaExistente);
+    setProdDisponivel(produto.disponivel ?? true);
+    setProdDestaque(Boolean(produto.destaque));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function alternarDisponibilidadeProduto(produto: Produto) {
+    if (!lojaSelecionada) return;
+    const novoStatus = !(produto.disponivel ?? true);
+
+    const { error } = await supabase
+      .from("produtos")
+      .update({ disponivel: novoStatus })
+      .eq("id", produto.id);
+
+    if (error) {
+      setErro("Erro ao atualizar disponibilidade: " + error.message);
+    } else {
+      setProdutos((prev) =>
+        prev.map((p) =>
+          p.id === produto.id ? { ...p, disponivel: novoStatus } : p
+        )
+      );
+    }
   }
 
   async function salvarProduto(e: React.FormEvent) {
@@ -371,24 +514,45 @@ export default function Home() {
       return;
     }
 
-    const { error } = await supabase.from("produtos").insert([
-      {
-        loja_id: lojaSelecionada.id,
-        nome: prodNome.trim(),
-        descricao: prodDescricao.trim() || null,
-        preco: precoNumerico,
-        imagem_url: prodImagemUrl.trim() || null,
-      },
-    ]);
+    const payload = {
+      nome: prodNome.trim(),
+      categoria: prodCategoria.trim() || null,
+      tamanhos: prodTamanhos.trim() || null,
+      descricao: prodDescricao.trim() || null,
+      whatsapp_mensagem: prodWhatsappMensagem.trim() || null,
+      preco: precoNumerico,
+      imagem_url: prodImagensUrls[0] || prodImagemUrl.trim() || null,
+      imagens_urls: prodImagensUrls,
+      disponivel: prodDisponivel,
+      destaque: prodDestaque,
+    };
 
-    if (error) {
-      setErro("Erro ao adicionar produto: " + error.message);
+    if (editandoProdId) {
+      const { error } = await supabase
+        .from("produtos")
+        .update(payload)
+        .eq("id", editandoProdId);
+
+      if (error) {
+        setErro("Erro ao atualizar produto: " + error.message);
+      } else {
+        limparFormularioProduto();
+        await abrirProdutos(lojaSelecionada);
+      }
     } else {
-      setProdNome("");
-      setProdDescricao("");
-      setProdPreco("");
-      setProdImagemUrl("");
-      await abrirProdutos(lojaSelecionada);
+      const { error } = await supabase.from("produtos").insert([
+        {
+          loja_id: lojaSelecionada.id,
+          ...payload,
+        },
+      ]);
+
+      if (error) {
+        setErro("Erro ao adicionar produto: " + error.message);
+      } else {
+        limparFormularioProduto();
+        await abrirProdutos(lojaSelecionada);
+      }
     }
 
     setSalvandoProduto(false);
@@ -403,6 +567,9 @@ export default function Home() {
     if (error) {
       setErro("Erro ao excluir produto: " + error.message);
     } else {
+      if (editandoProdId === id) {
+        limparFormularioProduto();
+      }
       await abrirProdutos(lojaSelecionada);
     }
   }
@@ -416,13 +583,16 @@ export default function Home() {
   }
 
   const limiteLojas = perfil?.limite_lojas ?? 1;
-  const permiteProdutos = ehAdmin || Boolean(perfil?.permite_produtos);
   const atingiuLimite = !ehAdmin && lojas.length >= limiteLojas;
   const contaDesativada = !ehAdmin && perfil && !perfil.ativo;
 
+  const mostrarLinksNoForm = ehAdmin || editandoLojaPermiteLinks;
+  const mostrarCampoCategoria = Boolean(lojaSelecionada?.permite_filtros);
+  const mostrarCampoTamanhos = Boolean(lojaSelecionada?.permite_tamanhos);
+
   return (
     <main className="flex min-h-screen flex-col bg-slate-50 text-slate-900 md:flex-row">
-      {/* Barra superior (visível apenas no celular) */}
+      {/* Barra superior (celular) */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 py-3.5 backdrop-blur-md md:hidden">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
@@ -442,7 +612,6 @@ export default function Home() {
         </button>
       </header>
 
-      {/* Fundo escuro atrás do menu no celular */}
       {menuAberto && (
         <div
           className="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] md:hidden"
@@ -450,7 +619,7 @@ export default function Home() {
         />
       )}
 
-      {/* Menu lateral (gaveta no celular, fixo no desktop) */}
+      {/* Menu lateral */}
       <aside
         className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 transform flex-col justify-between border-r border-slate-200/80 bg-white p-6 transition-transform duration-200 md:static md:translate-x-0 ${
           menuAberto ? "translate-x-0" : "-translate-x-full"
@@ -510,9 +679,7 @@ export default function Home() {
               <p className="mt-1 text-[11px] text-slate-500">
                 {ehAdmin
                   ? "Acesso ilimitado"
-                  : `Plano ${
-                      permiteProdutos ? "Completo" : "Básico"
-                    } · ${lojas.length}/${limiteLojas} lojas`}
+                  : `${lojas.length}/${limiteLojas} lojas`}
               </p>
             </div>
           )}
@@ -541,8 +708,8 @@ export default function Home() {
               </h2>
               <p className="mt-1 text-sm text-slate-500">
                 {lojaSelecionada
-                  ? "Adicione ou remova os produtos e serviços desta loja."
-                  : "Gerencie seus mini sites, links e informações de contato."}
+                  ? "Adicione, edite ou marque como esgotado os produtos desta loja."
+                  : "Gerencie suas vitrines, links e informações de contato."}
               </p>
             </div>
 
@@ -580,7 +747,7 @@ export default function Home() {
           {contaDesativada && (
             <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
               Sua conta está temporariamente desativada. Entre em contato com o
-              suporte para reativar seus mini sites.
+              suporte para reativar suas vitrines.
             </div>
           )}
 
@@ -590,12 +757,15 @@ export default function Home() {
             </div>
           )}
 
-          {!contaDesativada && atingiuLimite && !mostrarFormLoja && !lojaSelecionada && (
-            <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Você atingiu o limite de {limiteLojas}{" "}
-              {limiteLojas === 1 ? "loja" : "lojas"} do seu plano atual.
-            </div>
-          )}
+          {!contaDesativada &&
+            atingiuLimite &&
+            !mostrarFormLoja &&
+            !lojaSelecionada && (
+              <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Você atingiu o limite de {limiteLojas}{" "}
+                {limiteLojas === 1 ? "loja" : "lojas"} do seu plano atual.
+              </div>
+            )}
 
           {/* Formulário de criar / editar loja */}
           {mostrarFormLoja && !lojaSelecionada && (
@@ -686,12 +856,12 @@ export default function Home() {
                     type="text"
                     value={whatsappMensagem}
                     onChange={(e) => setWhatsappMensagem(e.target.value)}
-                    placeholder="Ex: Olá! Vim pelo mini site e gostaria de mais informações."
+                    placeholder="Ex: Olá! Vim pela sua vitrine e gostaria de mais informações."
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                   />
                 </div>
 
-                {/* WhatsApps extras LOGO ABAIXO do principal */}
+                {/* WhatsApps extras */}
                 <div className="md:col-span-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-bold text-slate-800">
@@ -718,7 +888,11 @@ export default function Home() {
                             placeholder="Nome do botão"
                             value={extra.rotulo}
                             onChange={(e) =>
-                              atualizarWhatsappExtra(index, "rotulo", e.target.value)
+                              atualizarWhatsappExtra(
+                                index,
+                                "rotulo",
+                                e.target.value
+                              )
                             }
                             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
                           />
@@ -727,7 +901,11 @@ export default function Home() {
                             placeholder="Número (com DDD)"
                             value={extra.numero}
                             onChange={(e) =>
-                              atualizarWhatsappExtra(index, "numero", e.target.value)
+                              atualizarWhatsappExtra(
+                                index,
+                                "numero",
+                                e.target.value
+                              )
                             }
                             className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
                           />
@@ -758,6 +936,77 @@ export default function Home() {
                     </div>
                   )}
                 </div>
+
+                {/* Links extras / PDFs */}
+                {mostrarLinksNoForm && (
+                  <div className="md:col-span-2 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-800">
+                          Links extras / PDFs
+                        </h4>
+                        <p className="text-xs text-slate-500">
+                          Ex: Catálogo em PDF, Próximos leilões, Editais ou site
+                          externo.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={adicionarLinkExtra}
+                        className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                      >
+                        + Adicionar link
+                      </button>
+                    </div>
+
+                    {linksExtras.length > 0 && (
+                      <div className="mt-3 space-y-2.5">
+                        {linksExtras.map((link, index) => (
+                          <div
+                            key={index}
+                            className="grid grid-cols-1 gap-2 rounded-xl border border-indigo-100 bg-white p-3 md:grid-cols-2"
+                          >
+                            <input
+                              type="text"
+                              placeholder="Nome do botão (ex: Catálogo em PDF)"
+                              value={link.rotulo}
+                              onChange={(e) =>
+                                atualizarLinkExtra(
+                                  index,
+                                  "rotulo",
+                                  e.target.value
+                                )
+                              }
+                              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
+                            />
+                            <div className="flex gap-2">
+                              <input
+                                type="url"
+                                placeholder="https://..."
+                                value={link.url}
+                                onChange={(e) =>
+                                  atualizarLinkExtra(
+                                    index,
+                                    "url",
+                                    e.target.value
+                                  )
+                                }
+                                className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removerLinkExtra(index)}
+                                className="rounded-lg bg-red-50 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-100"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700">
@@ -906,8 +1155,8 @@ export default function Home() {
                     Nenhuma loja cadastrada ainda
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
-                    Clique em &quot;+ Nova loja&quot; para criar seu primeiro mini
-                    site.
+                    Clique em &quot;+ Nova loja&quot; para criar sua primeira
+                    vitrine.
                   </p>
                 </div>
               ) : (
@@ -952,14 +1201,35 @@ export default function Home() {
 
                       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
                         {loja.slug && (
-                          <a
-                            href={`/${loja.slug}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
-                          >
-                            Ver site ↗
-                          </a>
+                          <>
+                            <a
+                              href={`/${loja.slug}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+                            >
+                              Ver vitrine ↗
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => copiarLinkLoja(loja)}
+                              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                              {lojaCopiadaId === loja.id
+                                ? "Copiado ✓"
+                                : "Copiar link"}
+                            </button>
+                            <a
+                              href={`https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(
+                                `${typeof window !== "undefined" ? window.location.origin : ""}/${loja.slug}`
+                              )}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                            >
+                              QR Code
+                            </a>
+                          </>
                         )}
 
                         <button
@@ -970,7 +1240,7 @@ export default function Home() {
                           Editar
                         </button>
 
-                        {permiteProdutos && (
+                        {(ehAdmin || loja.permite_produtos) && (
                           <button
                             type="button"
                             onClick={() => abrirProdutos(loja)}
@@ -995,16 +1265,29 @@ export default function Home() {
             </div>
           )}
 
-          {/* Painel de produtos da loja selecionada */}
+          {/* Painel de produtos */}
           {lojaSelecionada && (
             <div className="mt-6 space-y-6">
               <form
                 onSubmit={salvarProduto}
                 className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs"
               >
-                <h3 className="text-base font-bold text-slate-900">
-                  Adicionar produto ou serviço
-                </h3>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editandoProdId
+                      ? "Editar produto ou serviço"
+                      : "Adicionar produto ou serviço"}
+                  </h3>
+                  {editandoProdId && (
+                    <button
+                      type="button"
+                      onClick={limparFormularioProduto}
+                      className="text-xs font-medium text-slate-500 hover:text-slate-900"
+                    >
+                      Cancelar edição
+                    </button>
+                  )}
+                </div>
 
                 <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                   <input
@@ -1023,54 +1306,115 @@ export default function Home() {
                     onChange={(e) => setProdPreco(e.target.value)}
                     className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
                   />
-                  <input
-                    type="text"
-                    placeholder="Descrição curta (opcional)"
+                  {mostrarCampoCategoria && (
+                    <input
+                      type="text"
+                      placeholder="Categoria (ex: iPhones, Vestidos, Acessórios)"
+                      value={prodCategoria}
+                      onChange={(e) => setProdCategoria(e.target.value)}
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                    />
+                  )}
+                  {mostrarCampoTamanhos && (
+                    <input
+                      type="text"
+                      placeholder="Tamanhos (opcional — ex: P, M, G ou 38, 40, 42)"
+                      value={prodTamanhos}
+                      onChange={(e) => setProdTamanhos(e.target.value)}
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                    />
+                  )}
+                  <textarea
+                    rows={3}
+                    placeholder="Detalhes do produto (ex: Memória: 128GB, Saúde da bateria: 94%, Garantia: 90 dias)"
                     value={prodDescricao}
                     onChange={(e) => setProdDescricao(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none md:col-span-2"
                   />
-                  <div className="flex items-center gap-3">
-                    {prodImagemUrl && (
-                      <img
-                        src={prodImagemUrl}
-                        alt="Prévia do produto"
-                        className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover"
-                      />
-                    )}
-                    <label className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100">
+                  <div className="md:col-span-2">
+                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                      Mensagem personalizada no WhatsApp (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Deixe vazio para usar a mensagem padrão com nome e preço do produto"
+                      value={prodWhatsappMensagem}
+                      onChange={(e) => setProdWhatsappMensagem(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="inline-flex cursor-pointer items-center rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100">
                       {enviandoFotoProd
-                        ? "Enviando foto..."
-                        : prodImagemUrl
-                        ? "Trocar foto"
-                        : "Escolher foto do produto"}
+                        ? "Enviando fotos..."
+                        : "+ Adicionar fotos do produto"}
                       <input
                         type="file"
                         accept="image/*"
+                        multiple
                         onChange={fazerUploadFotoProduto}
                         disabled={enviandoFotoProd}
                         className="hidden"
                       />
                     </label>
-                    {prodImagemUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setProdImagemUrl("")}
-                        className="text-xs font-medium text-red-600 hover:underline"
-                      >
-                        Remover
-                      </button>
+
+                    {prodImagensUrls.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-3">
+                        {prodImagensUrls.map((url, idx) => (
+                          <div key={url} className="relative">
+                            <img
+                              src={url}
+                              alt={`Foto ${idx + 1}`}
+                              className="h-16 w-16 rounded-xl border border-slate-200 object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removerFotoProduto(url)}
+                              className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white shadow-sm hover:bg-red-700"
+                              title="Remover foto"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>
 
-                <div className="mt-4 flex justify-end">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={prodDisponivel}
+                        onChange={(e) => setProdDisponivel(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-slate-900"
+                      />
+                      Produto disponível para pedido
+                    </label>
+
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={prodDestaque}
+                        onChange={(e) => setProdDestaque(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-amber-500"
+                      />
+                      Destacar no topo do catálogo
+                    </label>
+                  </div>
+
                   <button
                     type="submit"
                     disabled={salvandoProduto || enviandoFotoProd}
                     className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
                   >
-                    {salvandoProduto ? "Salvando..." : "+ Adicionar produto"}
+                    {salvandoProduto
+                      ? "Salvando..."
+                      : editandoProdId
+                      ? "Salvar alterações"
+                      : "+ Adicionar produto"}
                   </button>
                 </div>
               </form>
@@ -1090,50 +1434,104 @@ export default function Home() {
                   </p>
                 ) : (
                   <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {produtos.map((produto) => (
-                      <article
-                        key={produto.id}
-                        className="flex gap-3.5 rounded-xl border border-slate-200/80 p-3.5"
-                      >
-                        {produto.imagem_url ? (
-                          <img
-                            src={produto.imagem_url}
-                            alt={produto.nome}
-                            className="h-20 w-20 shrink-0 rounded-xl object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-medium text-slate-400">
-                            Sem foto
-                          </div>
-                        )}
+                    {produtos.map((produto) => {
+                      const disponivel = produto.disponivel ?? true;
+                      const fotoPrincipal =
+                        produto.imagens_urls?.[0] || produto.imagem_url;
+                      return (
+                        <article
+                          key={produto.id}
+                          className={`flex gap-3.5 rounded-xl border p-3.5 transition ${
+                            disponivel
+                              ? "border-slate-200/80 bg-white"
+                              : "border-slate-200 bg-slate-50 opacity-75"
+                          }`}
+                        >
+                          {fotoPrincipal ? (
+                            <img
+                              src={fotoPrincipal}
+                              alt={produto.nome}
+                              className={`h-20 w-20 shrink-0 rounded-xl object-cover ${
+                                !disponivel ? "grayscale" : ""
+                              }`}
+                            />
+                          ) : (
+                            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-medium text-slate-400">
+                              Sem foto
+                            </div>
+                          )}
 
-                        <div className="flex flex-1 flex-col justify-between">
-                          <div>
-                            <h4 className="text-sm font-bold text-slate-900">
-                              {produto.nome}
-                            </h4>
-                            {produto.descricao && (
-                              <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">
-                                {produto.descricao}
-                              </p>
-                            )}
-                          </div>
+                          <div className="flex flex-1 flex-col justify-between">
+                            <div>
+                              <div className="flex items-start justify-between gap-2">
+                                <h4 className="text-sm font-bold text-slate-900">
+                                  {produto.destaque ? "★ " : ""}
+                                  {produto.nome}
+                                </h4>
+                                <span
+                                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    disponivel
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : "bg-amber-50 text-amber-700"
+                                  }`}
+                                >
+                                  {disponivel ? "Disponível" : "Indisponível"}
+                                </span>
+                              </div>
+                              {(produto.categoria || produto.tamanhos) && (
+                                <p className="mt-0.5 text-[11px] font-medium text-indigo-600">
+                                  {[
+                                    produto.categoria,
+                                    produto.tamanhos
+                                      ? `Tam: ${produto.tamanhos}`
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </p>
+                              )}
+                              {produto.descricao && (
+                                <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">
+                                  {produto.descricao}
+                                </p>
+                              )}
+                            </div>
 
-                          <div className="mt-2 flex items-center justify-between">
-                            <span className="text-sm font-bold text-slate-900">
-                              {formatarPreco(Number(produto.preco))}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => excluirProduto(produto.id)}
-                              className="rounded-lg px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
-                            >
-                              Excluir
-                            </button>
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-sm font-bold text-slate-900">
+                                {formatarPreco(Number(produto.preco))}
+                              </span>
+
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    alternarDisponibilidadeProduto(produto)
+                                  }
+                                  className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                                >
+                                  {disponivel ? "Marcar esgotado" : "Ativar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => abrirEdicaoProduto(produto)}
+                                  className="rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => excluirProduto(produto.id)}
+                                  className="rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                                >
+                                  Excluir
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </article>
-                    ))}
+                        </article>
+                      );
+                    })}
                   </div>
                 )}
               </div>

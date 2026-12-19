@@ -26,6 +26,7 @@ type Loja = {
   whatsapps_extras: WhatsappExtra[] | null;
   links_extras: LinkExtra[] | null;
   descricao: string | null;
+  diferenciais: string | null;
   cor_primaria: string | null;
   instagram: string | null;
   endereco: string | null;
@@ -36,6 +37,8 @@ type Loja = {
   permite_filtros: boolean;
   permite_sacola: boolean;
   permite_tamanhos: boolean;
+  permite_troca: boolean;
+  limite_produtos: number | null;
 };
 
 type Produto = {
@@ -47,6 +50,7 @@ type Produto = {
   tamanhos: string | null;
   whatsapp_mensagem: string | null;
   preco: number;
+  preco_parcelado: string | null;
   imagem_url: string | null;
   imagens_urls: string[] | null;
   disponivel: boolean;
@@ -62,6 +66,7 @@ type Perfil = {
 };
 
 const ADMIN_ID = "03d30a02-b870-4623-8a64-5c9b0528ddad";
+const LIMITE_FOTOS_PRODUTO = 5;
 
 function gerarSlug(texto: string) {
   return texto
@@ -76,6 +81,38 @@ function formatarPreco(valor: number) {
   return valor.toLocaleString("pt-BR", {
     style: "currency",
     currency: "BRL",
+  });
+}
+
+async function comprimirImagem(
+  arquivo: File,
+  larguraMax = 1000,
+  qualidade = 0.78
+): Promise<Blob> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(arquivo);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > larguraMax) {
+        height = Math.round((height * larguraMax) / width);
+        width = larguraMax;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(arquivo);
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => resolve(blob || arquivo),
+        "image/jpeg",
+        qualidade
+      );
+    };
+    img.onerror = () => resolve(arquivo);
+    img.src = url;
   });
 }
 
@@ -103,6 +140,7 @@ export default function Home() {
   const [whatsappsExtras, setWhatsappsExtras] = useState<WhatsappExtra[]>([]);
   const [linksExtras, setLinksExtras] = useState<LinkExtra[]>([]);
   const [descricao, setDescricao] = useState("");
+  const [diferenciais, setDiferenciais] = useState("");
   const [corPrimaria, setCorPrimaria] = useState("#0f172a");
   const [instagram, setInstagram] = useState("");
   const [endereco, setEndereco] = useState("");
@@ -122,6 +160,7 @@ export default function Home() {
   const [prodDescricao, setProdDescricao] = useState("");
   const [prodWhatsappMensagem, setProdWhatsappMensagem] = useState("");
   const [prodPreco, setProdPreco] = useState("");
+  const [prodPrecoParcelado, setProdPrecoParcelado] = useState("");
   const [prodImagemUrl, setProdImagemUrl] = useState("");
   const [prodImagensUrls, setProdImagensUrls] = useState<string[]>([]);
   const [prodDisponivel, setProdDisponivel] = useState(true);
@@ -198,6 +237,7 @@ export default function Home() {
     setWhatsappsExtras([]);
     setLinksExtras([]);
     setDescricao("");
+    setDiferenciais("");
     setCorPrimaria("#0f172a");
     setInstagram("");
     setEndereco("");
@@ -218,6 +258,7 @@ export default function Home() {
     );
     setLinksExtras(Array.isArray(loja.links_extras) ? loja.links_extras : []);
     setDescricao(loja.descricao || "");
+    setDiferenciais(loja.diferenciais || "");
     setCorPrimaria(loja.cor_primaria || "#0f172a");
     setInstagram(loja.instagram || "");
     setEndereco(loja.endereco || "");
@@ -274,12 +315,15 @@ export default function Home() {
     setEnviandoLogo(true);
     setErro("");
 
-    const extensao = arquivo.name.split(".").pop() || "png";
-    const nomeArquivo = `${usuarioId}-logo-${Date.now()}.${extensao}`;
+    const logoLeve = await comprimirImagem(arquivo, 500, 0.8);
+    const nomeArquivo = `${usuarioId}-logo-${Date.now()}.jpg`;
 
     const { error: erroUpload } = await supabase.storage
       .from("logos")
-      .upload(nomeArquivo, arquivo, { upsert: true });
+      .upload(nomeArquivo, logoLeve, {
+        upsert: true,
+        contentType: "image/jpeg",
+      });
 
     if (erroUpload) {
       setErro("Erro ao enviar logo: " + erroUpload.message);
@@ -296,20 +340,37 @@ export default function Home() {
     const arquivos = Array.from(e.target.files || []);
     if (arquivos.length === 0 || !usuarioId) return;
 
-    setEnviandoFotoProd(true);
-    setErro("");
+    const vagasRestantes = LIMITE_FOTOS_PRODUTO - prodImagensUrls.length;
+    if (vagasRestantes <= 0) {
+      setErro(`Limite de ${LIMITE_FOTOS_PRODUTO} fotos por produto atingido.`);
+      e.target.value = "";
+      return;
+    }
 
+    const arquivosPermitidos = arquivos.slice(0, vagasRestantes);
+    if (arquivos.length > vagasRestantes) {
+      setErro(
+        `Você só pode ter até ${LIMITE_FOTOS_PRODUTO} fotos por produto. Apenas as primeiras ${vagasRestantes} foram enviadas.`
+      );
+    } else {
+      setErro("");
+    }
+
+    setEnviandoFotoProd(true);
     const novasUrls: string[] = [];
 
-    for (const arquivo of arquivos) {
-      const extensao = arquivo.name.split(".").pop() || "png";
+    for (const arquivo of arquivosPermitidos) {
+      const imagemLeve = await comprimirImagem(arquivo, 1000, 0.78);
       const nomeArquivo = `${usuarioId}-prod-${Date.now()}-${Math.random()
         .toString(36)
-        .slice(2, 7)}.${extensao}`;
+        .slice(2, 7)}.jpg`;
 
       const { error: erroUpload } = await supabase.storage
         .from("logos")
-        .upload(nomeArquivo, arquivo, { upsert: true });
+        .upload(nomeArquivo, imagemLeve, {
+          upsert: true,
+          contentType: "image/jpeg",
+        });
 
       if (erroUpload) {
         setErro("Erro ao enviar foto: " + erroUpload.message);
@@ -366,6 +427,7 @@ export default function Home() {
       whatsapps_extras: extrasLimpos,
       links_extras: linksLimpos,
       descricao: descricao.trim() || null,
+      diferenciais: diferenciais.trim() || null,
       cor_primaria: corPrimaria || "#0f172a",
       instagram: instagram.trim() || null,
       endereco: endereco.trim() || null,
@@ -430,11 +492,11 @@ export default function Home() {
     setErro("");
 
     const { data, error } = await supabase
-      .from("produtos")
-      .select("*")
-      .eq("loja_id", loja.id)
-      .order("destaque", { ascending: false })
-      .order("id", { ascending: false });
+  .from("produtos")
+  .select("*")
+  .eq("loja_id", loja.id)
+  .order("destaque", { ascending: false, nullsFirst: false })
+  .order("id", { ascending: false });
 
     if (error) {
       setErro("Erro ao carregar produtos: " + error.message);
@@ -453,6 +515,7 @@ export default function Home() {
     setProdDescricao("");
     setProdWhatsappMensagem("");
     setProdPreco("");
+    setProdPrecoParcelado("");
     setProdImagemUrl("");
     setProdImagensUrls([]);
     setProdDisponivel(true);
@@ -467,6 +530,7 @@ export default function Home() {
     setProdDescricao(produto.descricao || "");
     setProdWhatsappMensagem(produto.whatsapp_mensagem || "");
     setProdPreco(String(produto.preco).replace(".", ","));
+    setProdPrecoParcelado(produto.preco_parcelado || "");
     setProdImagemUrl(produto.imagem_url || "");
     const listaExistente =
       Array.isArray(produto.imagens_urls) && produto.imagens_urls.length > 0
@@ -507,6 +571,15 @@ export default function Home() {
     setSalvandoProduto(true);
     setErro("");
 
+    const limiteProdutos = lojaSelecionada.limite_produtos ?? 50;
+    if (!editandoProdId && !ehAdmin && produtos.length >= limiteProdutos) {
+      setErro(
+        `Você atingiu o limite de ${limiteProdutos} produtos do seu plano.`
+      );
+      setSalvandoProduto(false);
+      return;
+    }
+
     const precoNumerico = Number(prodPreco.replace(",", "."));
     if (Number.isNaN(precoNumerico) || precoNumerico < 0) {
       setErro("Digite um preço válido.");
@@ -521,6 +594,7 @@ export default function Home() {
       descricao: prodDescricao.trim() || null,
       whatsapp_mensagem: prodWhatsappMensagem.trim() || null,
       preco: precoNumerico,
+      preco_parcelado: prodPrecoParcelado.trim() || null,
       imagem_url: prodImagensUrls[0] || prodImagemUrl.trim() || null,
       imagens_urls: prodImagensUrls,
       disponivel: prodDisponivel,
@@ -802,7 +876,7 @@ export default function Home() {
                       setNome(e.target.value);
                       if (!editandoLojaId) setSlug(gerarSlug(e.target.value));
                     }}
-                    placeholder="Ex: Studio Bela"
+                    placeholder="Ex: Tech Prime"
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                   />
                 </div>
@@ -816,7 +890,7 @@ export default function Home() {
                     required
                     value={slug}
                     onChange={(e) => setSlug(gerarSlug(e.target.value))}
-                    placeholder="ex: studio-bela"
+                    placeholder="ex: tech-prime"
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                   />
                 </div>
@@ -946,7 +1020,7 @@ export default function Home() {
                           Links extras / PDFs
                         </h4>
                         <p className="text-xs text-slate-500">
-                          Ex: Catálogo em PDF, Próximos leilões, Editais ou site
+                          Ex: Catálogo em PDF, Editais ou site
                           externo.
                         </p>
                       </div>
@@ -1056,6 +1130,19 @@ export default function Home() {
                     value={descricao}
                     onChange={(e) => setDescricao(e.target.value)}
                     placeholder="Uma frase apresentando sua loja ou serviço"
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-slate-700">
+                    Diferenciais da loja (separados por vírgula)
+                  </label>
+                  <input
+                    type="text"
+                    value={diferenciais}
+                    onChange={(e) => setDiferenciais(e.target.value)}
+                    placeholder="Ex: Garantia de 90 dias, Parcelamento em até 12x, Aceitamos seu usado"
                     className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                   />
                 </div>
@@ -1221,7 +1308,11 @@ export default function Home() {
                             </button>
                             <a
                               href={`https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(
-                                `${typeof window !== "undefined" ? window.location.origin : ""}/${loja.slug}`
+                                `${
+                                  typeof window !== "undefined"
+                                    ? window.location.origin
+                                    : ""
+                                }/${loja.slug}`
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
@@ -1301,15 +1392,22 @@ export default function Home() {
                   <input
                     type="text"
                     required
-                    placeholder="Preço (ex: 49,90) *"
+                    placeholder="Preço à vista (ex: 2.890,00) *"
                     value={prodPreco}
                     onChange={(e) => setProdPreco(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Parcelamento (opcional — ex: 12x de R$ 269,90)"
+                    value={prodPrecoParcelado}
+                    onChange={(e) => setProdPrecoParcelado(e.target.value)}
                     className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
                   />
                   {mostrarCampoCategoria && (
                     <input
                       type="text"
-                      placeholder="Categoria (ex: iPhones, Vestidos, Acessórios)"
+                      placeholder="Categoria (ex: iPhones, Samsung, Acessórios)"
                       value={prodCategoria}
                       onChange={(e) => setProdCategoria(e.target.value)}
                       className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 focus:border-slate-400 focus:bg-white focus:outline-none"
@@ -1347,13 +1445,18 @@ export default function Home() {
                     <label className="inline-flex cursor-pointer items-center rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100">
                       {enviandoFotoProd
                         ? "Enviando fotos..."
-                        : "+ Adicionar fotos do produto"}
+                        : prodImagensUrls.length >= LIMITE_FOTOS_PRODUTO
+                        ? `Limite atingido (${LIMITE_FOTOS_PRODUTO}/${LIMITE_FOTOS_PRODUTO})`
+                        : `+ Adicionar fotos (${prodImagensUrls.length}/${LIMITE_FOTOS_PRODUTO})`}
                       <input
                         type="file"
                         accept="image/*"
                         multiple
                         onChange={fazerUploadFotoProduto}
-                        disabled={enviandoFotoProd}
+                        disabled={
+                          enviandoFotoProd ||
+                          prodImagensUrls.length >= LIMITE_FOTOS_PRODUTO
+                        }
                         className="hidden"
                       />
                     </label>
@@ -1421,7 +1524,8 @@ export default function Home() {
 
               <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
                 <h3 className="text-base font-bold text-slate-900">
-                  Produtos cadastrados ({produtos.length})
+                  Produtos cadastrados ({produtos.length}
+                  {!ehAdmin ? `/${lojaSelecionada.limite_produtos ?? 50}` : ""})
                 </h3>
 
                 {carregandoProdutos ? (
@@ -1498,9 +1602,16 @@ export default function Home() {
                             </div>
 
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-sm font-bold text-slate-900">
-                                {formatarPreco(Number(produto.preco))}
-                              </span>
+                              <div>
+                                <span className="text-sm font-bold text-slate-900">
+                                  {formatarPreco(Number(produto.preco))}
+                                </span>
+                                {produto.preco_parcelado && (
+                                  <p className="text-[11px] font-medium text-slate-500">
+                                    ou {produto.preco_parcelado}
+                                  </p>
+                                )}
+                              </div>
 
                               <div className="flex items-center gap-1">
                                 <button

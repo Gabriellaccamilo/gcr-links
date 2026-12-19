@@ -1,0 +1,22 @@
+name: Keep-Alive Supabase
+
+on:
+  # Roda todos os dias às 12:00 UTC (09:00 no horário de Brasília)
+  schedule:
+    - cron: "0 12 * * *"
+
+  # Cria um botão "Run workflow" no GitHub para você testar manualmente quando quiser
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Chamar rota /api/health
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://gcr-links-9xga.vercel.app/api/health")
+          echo "Status HTTP recebido: $STATUS"
+          if [ "$STATUS" -ne 200 ]; then
+            echo "Erro: a rota /api/health não retornou 200!"
+            exit 1
+          fi

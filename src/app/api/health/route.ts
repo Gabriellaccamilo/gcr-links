@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 
 // 1. Impede o Next.js e a Vercel de guardarem a resposta em cache.
 // Sem isso, a Vercel devolveria um "{ ok: true }" antigo sem nunca acordar o Supabase!
-export const dynamic = "force-dynamic";
+//export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {

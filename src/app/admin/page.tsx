@@ -19,6 +19,7 @@ type LojaAdmin = {
   nome: string;
   slug: string | null;
   whatsapp: string | null;
+  tema_padrao?: "claro" | "escuro" | null;
   permite_produtos: boolean;
   permite_links_extras: boolean;
   permite_filtros: boolean;
@@ -96,7 +97,7 @@ export default function AdminPage() {
       supabase
         .from("lojas")
         .select(
-          "id, user_id, nome, slug, whatsapp, permite_produtos, permite_links_extras, permite_filtros, permite_sacola, permite_tamanhos"
+          "id, user_id, nome, slug, whatsapp, tema_padrao, permite_produtos, permite_links_extras, permite_filtros, permite_sacola, permite_tamanhos"
         )
         .order("id", { ascending: false }),
     ]);
@@ -161,6 +162,34 @@ export default function AdminPage() {
     setSalvandoId(null);
   }
 
+  async function atualizarTemaLoja(
+    loja: LojaAdmin,
+    novoTema: "claro" | "escuro"
+  ) {
+    const temaAtual = loja.tema_padrao === "escuro" ? "escuro" : "claro";
+    if (temaAtual === novoTema) return;
+
+    setSalvandoId(`loja-${loja.id}`);
+    setErro("");
+
+    const { error } = await supabase
+      .from("lojas")
+      .update({ tema_padrao: novoTema })
+      .eq("id", loja.id);
+
+    if (error) {
+      setErro("Erro ao atualizar tema da loja: " + error.message);
+    } else {
+      setLojas((prev) =>
+        prev.map((l) =>
+          l.id === loja.id ? { ...l, tema_padrao: novoTema } : l
+        )
+      );
+    }
+
+    setSalvandoId(null);
+  }
+
   function obterDono(userId: string | null) {
     if (!userId) return null;
     return perfis.find((p) => p.id === userId) || null;
@@ -188,8 +217,8 @@ export default function AdminPage() {
               Contas e Módulos por Loja
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              Veja quem é dono de cada vitrine, o contato e quais módulos estão
-              ativos.
+              Veja quem é dono de cada vitrine, o contato, o tema padrão e quais
+              módulos estão ativos.
             </p>
           </div>
 
@@ -213,7 +242,7 @@ export default function AdminPage() {
           </p>
         ) : (
           <div className="mt-8 space-y-10">
-            {/* Seção 1: Módulos por Loja */}
+            {/* Seção 1: Módulos e Tema por Loja */}
             <section>
               <h2 className="text-base font-bold text-slate-900">
                 Módulos por Vitrine ({lojas.length})
@@ -229,6 +258,8 @@ export default function AdminPage() {
                   const wppLink = loja.whatsapp
                     ? `https://wa.me/${limparNumeroWhatsapp(loja.whatsapp)}`
                     : null;
+                  const temaAtual =
+                    loja.tema_padrao === "escuro" ? "escuro" : "claro";
 
                   return (
                     <article
@@ -280,26 +311,59 @@ export default function AdminPage() {
                         )}
                       </div>
 
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {MODULOS.map((mod) => {
-                          const ativo = Boolean(loja[mod.key]);
-                          return (
-                            <button
-                              key={mod.key}
-                              type="button"
-                              disabled={salvandoId === `loja-${loja.id}`}
-                              onClick={() => alternarModuloLoja(loja, mod.key)}
-                              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 ${
-                                ativo
-                                  ? "bg-slate-900 text-white shadow-xs"
-                                  : "border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
-                              }`}
-                            >
-                              {ativo ? "✓ " : "+ "}
-                              {mod.label}
-                            </button>
-                          );
-                        })}
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap gap-2">
+                          {MODULOS.map((mod) => {
+                            const ativo = Boolean(loja[mod.key]);
+                            return (
+                              <button
+                                key={mod.key}
+                                type="button"
+                                disabled={salvandoId === `loja-${loja.id}`}
+                                onClick={() => alternarModuloLoja(loja, mod.key)}
+                                className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+                                  ativo
+                                    ? "bg-slate-900 text-white shadow-xs"
+                                    : "border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
+                                }`}
+                              >
+                                {ativo ? "✓ " : "+ "}
+                                {mod.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Seletor de Tema Padrão */}
+                        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                          <span className="px-2 text-[11px] font-semibold text-slate-500">
+                            Tema:
+                          </span>
+                          <button
+                            type="button"
+                            disabled={salvandoId === `loja-${loja.id}`}
+                            onClick={() => atualizarTemaLoja(loja, "claro")}
+                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                              temaAtual === "claro"
+                                ? "bg-white text-slate-900 shadow-xs"
+                                : "text-slate-500 hover:text-slate-800"
+                            }`}
+                          >
+                            ☀️ Claro
+                          </button>
+                          <button
+                            type="button"
+                            disabled={salvandoId === `loja-${loja.id}`}
+                            onClick={() => atualizarTemaLoja(loja, "escuro")}
+                            className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                              temaAtual === "escuro"
+                                ? "bg-slate-900 text-white shadow-xs"
+                                : "text-slate-500 hover:text-slate-800"
+                            }`}
+                          >
+                            🌙 Escuro
+                          </button>
+                        </div>
                       </div>
                     </article>
                   );

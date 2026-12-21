@@ -254,10 +254,6 @@ function MiniSiteLojaConteudo() {
       )}`
     : null;
 
-  const linkAppleMaps = loja.endereco
-    ? `https://maps.apple.com/?daddr=${encodeURIComponent(loja.endereco)}`
-    : null;
-
   const categoriasUnicas = loja.permite_filtros
     ? Array.from(
         new Set(
@@ -418,25 +414,15 @@ function MiniSiteLojaConteudo() {
             </a>
           )}
 
-          {linkGoogleMaps && linkAppleMaps && (
-            <div className="grid grid-cols-2 gap-3">
-              <a
-                href={linkGoogleMaps}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex w-full items-center justify-center rounded-2xl border border-slate-200/80 bg-white px-4 py-4 text-xs font-semibold text-slate-800 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
-              >
-                Google Maps
-              </a>
-              <a
-                href={linkAppleMaps}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex w-full items-center justify-center rounded-2xl border border-slate-200/80 bg-white px-4 py-4 text-xs font-semibold text-slate-800 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
-              >
-                Mapas (iPhone)
-              </a>
-            </div>
+          {linkGoogleMaps && (
+            <a
+              href={linkGoogleMaps}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-center rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm font-bold text-slate-800 shadow-xs transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
+            >
+              Google Maps
+            </a>
           )}
         </section>
 

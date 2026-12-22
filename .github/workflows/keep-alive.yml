@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: Chamar rota /api/health
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://gcr-links-9xga.vercel.app/api/health")
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "https://gcrlinks.netlify.app/api/health")
           echo "Status HTTP recebido: $STATUS"
           if [ "$STATUS" -ne 200 ]; then
             echo "Erro: a rota /api/health não retornou 200!"

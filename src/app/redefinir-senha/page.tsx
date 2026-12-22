@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, urlInicial } from "@/lib/supabase";
 
 export default function RedefinirSenha() {
   const [senha, setSenha] = useState("");
@@ -10,77 +10,35 @@ export default function RedefinirSenha() {
   const [verificando, setVerificando] = useState(true);
   const [sessaoValida, setSessaoValida] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [emailConta, setEmailConta] = useState(""); // dentro do componente
+
 
   useEffect(() => {
-    let ativo = true;
+  async function validarLink() {
+    // lê somente o que veio no link
+    const p = new URLSearchParams(new URL(urlInicial).hash.slice(1));
+    const access_token = p.get("access_token");
+    const refresh_token = p.get("refresh_token");
 
-    async function validarLink() {
-      // 1. Fluxo PKCE (?code=... na URL)
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get("code");
-
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (!error && ativo) {
-          setSessaoValida(true);
-          setVerificando(false);
-          // Limpa o ?code= da barra de endereço
-          window.history.replaceState({}, document.title, window.location.pathname);
-          return;
-        }
-      }
-
-      // 2. Fluxo implícito (#access_token=... no hash da URL)
-      const hash = window.location.hash.substring(1);
-      if (hash) {
-        const hashParams = new URLSearchParams(hash);
-        const access_token = hashParams.get("access_token");
-        const refresh_token = hashParams.get("refresh_token");
-
-        if (access_token && refresh_token) {
-          const { error } = await supabase.auth.setSession({
-            access_token,
-            refresh_token,
-          });
-          if (!error && ativo) {
-            setSessaoValida(true);
-            setVerificando(false);
-            window.history.replaceState({}, document.title, window.location.pathname);
-            return;
-          }
-        }
-      }
-
-      // 3. Caso o Supabase já tenha processado a sessão sozinho
-      const { data } = await supabase.auth.getSession();
-      if (ativo) {
-        if (data.session) {
-          setSessaoValida(true);
-        } else {
-          setSessaoValida(false);
-          setErro(
-            "Link inválido ou expirado. Solicite um novo link na tela de login."
-          );
-        }
+    if (p.get("type") === "recovery" && access_token && refresh_token) {
+      const { data, error } = await supabase.auth.setSession({
+        access_token,
+        refresh_token,
+      });
+      if (!error && data.user) {
+        setEmailConta(data.user.email ?? "");
+        setSessaoValida(true);
         setVerificando(false);
+        return;
       }
     }
 
-    validarLink();
+    setErro("Link inválido ou expirado. Solicite um novo link.");
+    setVerificando(false);
+  }
 
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
-      if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session && ativo) {
-        setSessaoValida(true);
-        setErro("");
-        setVerificando(false);
-      }
-    });
-
-    return () => {
-      ativo = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
+  validarLink();
+}, []);
 
   async function atualizarSenha(e: React.FormEvent) {
     e.preventDefault();
@@ -119,7 +77,7 @@ export default function RedefinirSenha() {
           <p className="mt-4 text-sm text-gray-500">Validando link...</p>
         ) : (
           <>
-            <p className="mt-2 text-gray-600">Digite sua nova senha.</p>
+            <p className="mt-2 text-gray-600">Nova senha para <strong>{emailConta}</strong></p>
 
             <input
               type="password"

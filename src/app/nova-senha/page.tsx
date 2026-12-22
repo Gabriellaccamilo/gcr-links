@@ -14,6 +14,8 @@ export default function NovaSenhaPage() {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
+  const [email, setEmail] = useState("");
+  const [aviso, setAviso] = useState("");
 
   useEffect(() => {
     // Escuta o evento disparado quando o cliente chega pelo link do e-mail
@@ -81,6 +83,18 @@ export default function NovaSenhaPage() {
     }, 1500);
   }
 
+  async function enviarLink(e: React.FormEvent) {
+  e.preventDefault();
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${window.location.origin}/redefinir-senha`,
+  });
+  setAviso(
+    error
+      ? "Não foi possível enviar agora. Tente novamente em alguns minutos."
+      : "Se esse e-mail tiver cadastro, você vai receber um link."
+  );
+}
+
   if (verificandoLink) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-gray-100 p-6">
@@ -90,26 +104,29 @@ export default function NovaSenhaPage() {
   }
 
   if (!sessaoValida) {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-gray-100 px-4 text-center">
-        <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-sm">
-          <h1 className="text-xl font-bold text-gray-900">
-            Link inválido ou expirado
-          </h1>
-          <p className="mt-2 text-sm text-gray-600">
-            Solicite um novo link na tela de login para criar ou redefinir sua
-            senha.
-          </p>
-          <a
-            href="/login"
-            className="mt-6 inline-block rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-gray-700"
-          >
-            Ir para o login
-          </a>
-        </div>
-      </main>
-    );
-  }
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-gray-100 px-4">
+      <form onSubmit={enviarLink} className="w-full max-w-md rounded-2xl bg-white p-8 shadow-sm">
+        <h1 className="text-xl font-bold text-gray-900">Receber link de senha</h1>
+        <input
+          type="email"
+          required
+          placeholder="seu@email.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="mt-4 w-full rounded-lg border border-gray-300 p-3 text-gray-900"
+        />
+        {aviso && <p className="mt-3 text-sm text-gray-600">{aviso}</p>}
+        <button type="submit" className="mt-4 w-full rounded-lg bg-gray-900 p-3 text-white">
+          Enviar link
+        </button>
+        <a href="/login" className="mt-4 block text-center text-sm text-gray-600 underline">
+          Voltar para o login
+        </a>
+      </form>
+    </main>
+  );
+}
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-100 px-4">
